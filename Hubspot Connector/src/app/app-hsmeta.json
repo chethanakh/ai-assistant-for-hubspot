@@ -1,0 +1,41 @@
+{
+  "uid": "app-TestMCPConnector",
+  "type": "app",
+  "config": {
+    "description": "An example to demonstrate how to build a marketplace app with developer projects.",
+    "name": "TestMCPConnector-Application",
+    "distribution": "marketplace",
+    "isUserLevel": true,
+    "auth": {
+      "type": "oauth",
+      "redirectUrls": [
+        "http://localhost:3000/oauth-callback"
+      ],
+      "requiredScopes": [
+        "oauth",
+        "crm.objects.tickets.read",
+        "crm.objects.contacts.read",
+        "crm.objects.companies.read"
+      ],
+      "optionalScopes": [
+        "crm.objects.products.read",
+        "crm.objects.orders.read",
+        "crm.objects.line_items.read"
+      ],
+      "conditionallyRequiredScopes": []
+    },
+    "permittedUrls": {
+      "fetch": [
+        "https://api.hubapi.com"
+      ],
+      "iframe": [],
+      "img": []
+    },
+    "support": {
+      "supportEmail": "support@example.com",
+      "documentationUrl": "https://example.com/docs",
+      "supportUrl": "https://example.com/support",
+      "supportPhone": "+18005555555"
+    }
+  }
+}
