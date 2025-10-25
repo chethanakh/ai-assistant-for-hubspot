@@ -2,10 +2,17 @@ const express = require('express');
 const session = require('express-session');
 const bodyParser = require('body-parser');
 const path = require('path');
+const http = require('http');
 require('dotenv').config();
+
+// Import WebSocket server
+const ChatWebSocketServer = require('./websocket-server');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Create HTTP server
+const server = http.createServer(app);
 
 // Middleware
 app.use(bodyParser.json());
@@ -63,9 +70,24 @@ app.use((req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 Server running on http://localhost:${PORT}`);
-  console.log(`📊 Health check: http://localhost:${PORT}/health`);
+// Initialize WebSocket server
+const chatWS = new ChatWebSocketServer(server);
+
+// Add WebSocket info endpoint
+app.get('/ws/info', (req, res) => {
+  res.json({
+    connectedClients: chatWS.getClientCount(),
+    clients: chatWS.getClientInfo(),
+    wsUrl: `ws://localhost:${PORT}`
+  });
 });
 
-module.exports = app;
+// Start server
+server.listen(PORT, () => {
+  console.log(`🚀 Server running on http://localhost:${PORT}`);
+  console.log(`📊 Health check: http://localhost:${PORT}/health`);
+  console.log(`🔌 WebSocket server running on ws://localhost:${PORT}`);
+  console.log(`📈 WebSocket info: http://localhost:${PORT}/ws/info`);
+});
+
+module.exports = { app, server, chatWS };

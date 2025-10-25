@@ -1,143 +1,359 @@
 extends layout
 
 block content
-  .row
-    .col-md-8
-      .card
-        .card-header
-          h4
-            i.bi.bi-chat-dots.me-2
-            | AI Chat Assistant
-        .card-body
-          #chat-messages.mb-3(style='height: 400px; overflow-y: auto; border: 1px solid #e0e0e0; padding: 15px; border-radius: 5px;')
-            .text-muted.text-center.mt-5 Start a conversation with your AI assistant!
-          
-          .input-group
-            input#message-input.form-control(type='text', placeholder='Ask me about your HubSpot data...', maxlength='500')
-            button#send-button.btn.btn-primary(type='button')
-              i.bi.bi-send.me-1
-              | Send
-    
-    .col-md-4
-      .card
-        .card-header
-          h5
-            i.bi.bi-info-circle.me-2
-            | Quick Actions
-        .card-body
-          .d-grid.gap-2
-            button.btn.btn-outline-info.btn-sm(onclick='sendQuickMessage("What can you help me with?")')
-              i.bi.bi-question-circle.me-1
-              | Help
-            
-            hr
-            
-            button.btn.btn-outline-secondary.btn-sm(onclick='clearChat()')
-              i.bi.bi-trash.me-1
-              | Clear Chat
+    .row
+        .col-md-8
+            .card
+                .card-header.d-flex.justify-content-between.align-items-center
+                    h4.mb-0
+                        i.bi.bi-chat-dots.me-2
+                        | AI Chat Assistant
+                    #ws-status.badge.bg-secondary
+                        i.bi.bi-circle-fill.me-1
+                        | Connecting...
+                .card-body
+                    #chat-messages.mb-3(style='height: 400px; overflow-y: auto; border: 1px solid #e0e0e0; padding: 15px; border-radius: 5px; position: relative;')
+                        .text-muted.text-center.mt-5 Start a conversation with your AI assistant!
+                        #reconnect-overlay.position-absolute.top-50.start-50.translate-middle.text-center(style='display: none; z-index: 10; background: rgba(255,255,255,0.9); padding: 20px; border-radius: 10px; border: 2px solid #ffc107;')
+                            .spinner-border.text-warning.mb-2(role='status')
+                            div
+                                strong Reconnecting...
+                            small.text-muted Attempt #<span id="attempt-count">1</span>
+                    
+                    .input-group
+                        input#message-input.form-control(type='text', placeholder='Ask me about your HubSpot data...', maxlength='500')
+                        button#send-button.btn.btn-primary(type='button')
+                            i.bi.bi-send.me-1
+                            | Send
+        
+        .col-md-4
+            .card
+                .card-header
+                    h5
+                        i.bi.bi-info-circle.me-2
+                        | Quick Actions
+                .card-body
+                    .d-grid.gap-2
+                        button.btn.btn-outline-info.btn-sm(onclick='sendQuickMessage("What can you help me with?")')
+                            i.bi.bi-question-circle.me-1
+                            | Help
+                        
+                        hr
+                        
+                        button.btn.btn-outline-secondary.btn-sm(onclick='clearChat()')
+                            i.bi.bi-trash.me-1
+                            | Clear Chat
 
-  script.
-    const chatMessages = document.getElementById('chat-messages');
-    const messageInput = document.getElementById('message-input');
-    const sendButton = document.getElementById('send-button');
-    
-    // Handle send button click
-    sendButton.addEventListener('click', sendMessage);
-    
-    // Handle enter key press
-    messageInput.addEventListener('keypress', function(e) {
-      if (e.key === 'Enter') {
-        sendMessage();
-      }
-    });
-    
-    async function sendMessage() {
-      const message = messageInput.value.trim();
-      if (!message) return;
-      
-      // Add user message to chat
-      addMessageToChat('user', message);
-      messageInput.value = '';
-      sendButton.disabled = true;
-      
-      // Add loading indicator
-      const loadingId = addMessageToChat('assistant', 'Thinking...', true);
-      
-      try {
-        const response = await fetch('/chat/message', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ message })
+    script.
+        const chatMessages = document.getElementById('chat-messages');
+        const messageInput = document.getElementById('message-input');
+        const sendButton = document.getElementById('send-button');
+        const reconnectOverlay = document.getElementById('reconnect-overlay');
+        const attemptCount = document.getElementById('attempt-count');
+        
+        // WebSocket connection
+        let ws = null;
+        let reconnectAttempts = 0;
+        let isConnecting = false;
+        let reconnectInterval = null;
+        
+        // Connection status indicator
+        function updateConnectionStatus(status) {
+            const statusIndicator = document.getElementById('ws-status');
+            if (!statusIndicator) return;
+            
+            switch(status) {
+                case 'connected':
+                    statusIndicator.className = 'badge bg-success';
+                    statusIndicator.innerHTML = '<i class="bi bi-circle-fill me-1"></i> Connected';
+                    hideReconnectOverlay();
+                    break;
+                case 'connecting':
+                    statusIndicator.className = 'badge bg-warning';
+                    statusIndicator.innerHTML = '<i class="bi bi-arrow-repeat spin me-1"></i> Connecting...';
+                    break;
+                case 'reconnecting':
+                    statusIndicator.className = 'badge bg-warning';
+                    statusIndicator.innerHTML = `<i class="bi bi-arrow-repeat spin me-1"></i> Reconnecting... (${reconnectAttempts})`;
+                    showReconnectOverlay();
+                    break;
+                case 'disconnected':
+                    statusIndicator.className = 'badge bg-danger';
+                    statusIndicator.innerHTML = '<i class="bi bi-circle-fill me-1"></i> Disconnected';
+                    break;
+            }
+        }
+        
+        // Show/hide reconnect overlay
+        function showReconnectOverlay() {
+            if (reconnectOverlay && attemptCount) {
+                attemptCount.textContent = reconnectAttempts;
+                reconnectOverlay.style.display = 'block';
+            }
+        }
+        
+        function hideReconnectOverlay() {
+            if (reconnectOverlay) {
+                reconnectOverlay.style.display = 'none';
+            }
+        }
+        
+        // Initialize WebSocket connection
+        function connectWebSocket() {
+            if (isConnecting || (ws && ws.readyState === WebSocket.OPEN)) return;
+            
+            isConnecting = true;
+            
+            if (reconnectAttempts === 0) {
+                updateConnectionStatus('connecting');
+            } else {
+                updateConnectionStatus('reconnecting');
+            }
+            
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}`;
+            
+            ws = new WebSocket(wsUrl);
+            
+            ws.onopen = function() {
+                console.log('WebSocket connected');
+                updateConnectionStatus('connected');
+                reconnectAttempts = 0;
+                isConnecting = false;
+                
+                // Clear any existing reconnect interval
+                if (reconnectInterval) {
+                    clearInterval(reconnectInterval);
+                    reconnectInterval = null;
+                }
+                
+                // Send auth token if available
+                sendAuthToken();
+                
+                addMessageToChat('system', 'Connected to AI Assistant', false, 'success');
+            };
+            
+            ws.onmessage = function(event) {
+                try {
+                    const message = JSON.parse(event.data);
+                    handleWebSocketMessage(message);
+                } catch (error) {
+                    console.error('Error parsing WebSocket message:', error);
+                }
+            };
+            
+            ws.onclose = function() {
+                console.log('WebSocket disconnected');
+                updateConnectionStatus('disconnected');
+                isConnecting = false;
+                
+                // Start immediate reconnection attempts
+                startReconnection();
+            };
+            
+            ws.onerror = function(error) {
+                console.error('WebSocket error:', error);
+                isConnecting = false;
+            };
+        }
+        
+        // Start unlimited reconnection attempts
+        function startReconnection() {
+            if (reconnectInterval) return; // Already trying to reconnect
+            
+            reconnectInterval = setInterval(() => {
+                if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+                    reconnectAttempts++;
+                    connectWebSocket();
+                } else if (ws.readyState === WebSocket.OPEN) {
+                    clearInterval(reconnectInterval);
+                    reconnectInterval = null;
+                }
+            }, 1000); // Try every second
+        }
+        
+        // Handle WebSocket messages
+        function handleWebSocketMessage(message) {
+            switch(message.type) {
+                case 'connection':
+                    console.log('Connection confirmed:', message.data.message);
+                    break;
+                    
+                case 'chat_response':
+                    addMessageToChat('assistant', message.data.response);
+                    sendButton.disabled = false;
+                    messageInput.focus();
+                    break;
+                    
+                case 'typing':
+                    handleTypingIndicator(message.data.typing);
+                    break;
+                    
+                case 'error':
+                    addMessageToChat('assistant', `Error: ${message.data.error}`, false, 'danger');
+                    sendButton.disabled = false;
+                    messageInput.focus();
+                    break;
+                    
+                case 'auth_confirmed':
+                    console.log('Authentication confirmed');
+                    break;
+                    
+                default:
+                    console.log('Unknown message type:', message.type);
+            }
+        }
+        
+        // Handle typing indicator
+        let typingIndicatorId = null;
+        function handleTypingIndicator(isTyping) {
+            if (isTyping) {
+                if (!typingIndicatorId) {
+                    typingIndicatorId = addMessageToChat('assistant', 'Thinking...', true);
+                }
+            } else {
+                if (typingIndicatorId) {
+                    const indicator = document.getElementById(typingIndicatorId);
+                    if (indicator) indicator.remove();
+                    typingIndicatorId = null;
+                }
+            }
+        }
+        
+        // Send authentication token
+        function sendAuthToken() {
+            // Try to get access token from session storage or make a request
+            fetch('/oauth/status')
+                .then(response => response.json())
+                .then(status => {
+                    if (status.connected && ws && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({
+                            type: 'auth_token',
+                            data: {
+                                accessToken: 'session_token', // This would be the actual token in production
+                                expiresAt: status.expiresAt
+                            }
+                        }));
+                    }
+                })
+                .catch(error => console.log('Could not get auth status:', error));
+        }
+        
+        // Handle send button click
+        sendButton.addEventListener('click', sendMessage);
+        
+        // Handle enter key press
+        messageInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
         });
         
-        const data = await response.json();
-        
-        // Remove loading message
-        document.getElementById(loadingId).remove();
-        
-        if (response.ok) {
-          addMessageToChat('assistant', data.response);
-        } else {
-          addMessageToChat('assistant', `Error: ${data.error}`, false, 'danger');
+        function sendMessage() {
+            const message = messageInput.value.trim();
+            if (!message || !ws || ws.readyState !== WebSocket.OPEN) {
+                if (!ws || ws.readyState !== WebSocket.OPEN) {
+                    addMessageToChat('system', 'Not connected. Attempting to reconnect...', false, 'warning');
+                    if (!reconnectInterval) {
+                        startReconnection();
+                    }
+                }
+                return;
+            }
+            
+            // Add user message to chat
+            addMessageToChat('user', message);
+            messageInput.value = '';
+            sendButton.disabled = true;
+            
+            // Send message via WebSocket
+            ws.send(JSON.stringify({
+                type: 'chat_message',
+                data: {
+                    message: message,
+                    timestamp: new Date().toISOString()
+                }
+            }));
         }
-      } catch (error) {
-        // Remove loading message
-        document.getElementById(loadingId).remove();
-        addMessageToChat('assistant', 'Failed to send message. Please try again.', false, 'danger');
-      }
-      
-      sendButton.disabled = false;
-      messageInput.focus();
-    }
-    
-    function addMessageToChat(sender, message, isLoading = false, type = '') {
-      const messageId = 'msg-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
-      const messageDiv = document.createElement('div');
-      messageDiv.id = messageId;
-      messageDiv.className = `mb-3 ${sender === 'user' ? 'text-end' : ''}`;
-      
-      const badgeClass = sender === 'user' ? 'bg-primary' : (type ? `bg-${type}` : 'bg-secondary');
-      const icon = sender === 'user' ? 'person-fill' : 'robot';
-      
-      messageDiv.innerHTML = `
-        <div class="d-inline-block max-width-75">
-          <span class="badge ${badgeClass} mb-1">
-            <i class="bi bi-${icon} me-1"></i>
-            ${sender === 'user' ? 'You' : 'AI Assistant'}
-          </span>
-          <div class="card ${sender === 'user' ? 'bg-primary text-white' : (type ? `border-${type}` : '')}">
-            <div class="card-body py-2 px-3">
-              ${isLoading ? '<i class="bi bi-three-dots"></i> ' : ''}${message.replace(/\n/g, '<br>')}
-            </div>
-          </div>
-        </div>
-      `;
-      
-      chatMessages.appendChild(messageDiv);
-      chatMessages.scrollTop = chatMessages.scrollHeight;
-      
-      return messageId;
-    }
-    
-    function sendQuickMessage(message) {
-      messageInput.value = message;
-      sendMessage();
-    }
-    
-    function clearChat() {
-      if (confirm('Are you sure you want to clear the chat?')) {
-        chatMessages.innerHTML = '<div class="text-muted text-center mt-5">Chat cleared. Start a new conversation!</div>';
-      }
-    }
-    
-    // Focus on input when page loads
-    document.addEventListener('DOMContentLoaded', function() {
-      messageInput.focus();
-    });
-    
-    // Custom CSS for max width
-    const style = document.createElement('style');
-    style.textContent = '.max-width-75 { max-width: 75%; }';
-    document.head.appendChild(style);
+        
+        function addMessageToChat(sender, message, isLoading = false, type = '') {
+            const messageId = 'msg-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+            const messageDiv = document.createElement('div');
+            messageDiv.id = messageId;
+            messageDiv.className = `mb-3 ${sender === 'user' ? 'text-end' : ''}`;
+            
+            let badgeClass, icon;
+            
+            if (sender === 'system') {
+                badgeClass = type ? `bg-${type}` : 'bg-info';
+                icon = 'info-circle';
+            } else {
+                badgeClass = sender === 'user' ? 'bg-primary' : (type ? `bg-${type}` : 'bg-secondary');
+                icon = sender === 'user' ? 'person-fill' : 'robot';
+            }
+            
+            const displayName = sender === 'user' ? 'You' : (sender === 'system' ? 'System' : 'AI Assistant');
+            
+            messageDiv.innerHTML = `
+                <div class="d-inline-block max-width-75">
+                    <span class="badge ${badgeClass} mb-1">
+                        <i class="bi bi-${icon} me-1"></i>
+                        ${displayName}
+                    </span>
+                    <div class="card ${sender === 'user' ? 'bg-primary text-white' : (type ? `border-${type}` : '')}">
+                        <div class="card-body py-2 px-3">
+                            ${isLoading ? '<i class="bi bi-three-dots loading"></i> ' : ''}${message.replace(/\n/g, '<br>')}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            
+            return messageId;
+        }
+        
+        function sendQuickMessage(message) {
+            messageInput.value = message;
+            sendMessage();
+        }
+        
+        function clearChat() {
+            if (confirm('Are you sure you want to clear the chat?')) {
+                chatMessages.innerHTML = '<div class="text-muted text-center mt-5">Chat cleared. Start a new conversation!</div>';
+            }
+        }
+        
+        // Initialize WebSocket connection when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            messageInput.focus();
+            connectWebSocket();
+        });
+        
+        // Reconnect when window gains focus
+        window.addEventListener('focus', function() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                if (!reconnectInterval) {
+                    startReconnection();
+                }
+            }
+        });
+        
+        // Custom CSS for max width and animations
+        const style = document.createElement('style');
+        style.textContent = `
+            .max-width-75 { max-width: 75%; }
+            .loading { animation: pulse 1.5s infinite; }
+            @keyframes pulse {
+                0% { opacity: 0.5; }
+                50% { opacity: 1; }
+                100% { opacity: 0.5; }
+            }
+            .spin { animation: spin 1s linear infinite; }
+            @keyframes spin {
+                from { transform: rotate(0deg); }
+                to { transform: rotate(360deg); }
+            }
+        `;
+        document.head.appendChild(style);
