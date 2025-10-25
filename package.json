@@ -1,7 +1,22 @@
 {
+  "name": "hubspot-ai-assistant",
+  "version": "1.0.0",
+  "description": "AI Assistant for HubSpot with OAuth and Chat functionality",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
   "dependencies": {
     "@hubspot/api-client": "^13.4.0",
     "dotenv": "^17.2.3",
-    "express": "^5.1.0"
+    "express": "^5.1.0",
+    "express-session": "^1.17.3",
+    "pug": "^3.0.2",
+    "body-parser": "^1.20.2",
+    "axios": "^1.6.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
   }
 }

@@ -1,0 +1,22 @@
+extends layout
+
+block content
+  .row.justify-content-center
+    .col-md-6.text-center
+      .card.border-danger
+        .card-body
+          i.bi.bi-exclamation-triangle-fill.text-danger.fs-1
+          h3.mt-3.text-danger= title || 'Error'
+          p.mt-3= message
+          
+          if error && error.stack
+            .mt-4
+              details
+                summary.btn.btn-outline-secondary.btn-sm Show Error Details
+                pre.text-start.mt-2.p-3.bg-light.border.rounded
+                  code= error.stack
+          
+          .mt-4
+            a.btn.btn-primary(href='/')
+              i.bi.bi-house.me-1
+              | Go Home

@@ -1,0 +1,108 @@
+/* Custom styles for HubSpot AI Assistant */
+
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background-color: #f8f9fa;
+}
+
+.navbar-brand {
+  font-weight: bold;
+}
+
+.card {
+  border: none;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  transition: transform 0.2s;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+}
+
+.btn {
+  border-radius: 6px;
+}
+
+.btn-lg {
+  padding: 12px 30px;
+}
+
+/* Chat specific styles */
+#chat-messages {
+  background-color: #ffffff;
+}
+
+#chat-messages .card {
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.badge {
+  font-size: 0.75rem;
+}
+
+/* Loading animation */
+@keyframes loading {
+  0% { opacity: 0.5; }
+  50% { opacity: 1; }
+  100% { opacity: 0.5; }
+}
+
+.loading {
+  animation: loading 1.5s infinite;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .container {
+    padding: 0 15px;
+  }
+  
+  #chat-messages {
+    height: 300px !important;
+  }
+  
+  .max-width-75 {
+    max-width: 90% !important;
+  }
+}
+
+/* Custom scrollbar for chat */
+#chat-messages::-webkit-scrollbar {
+  width: 6px;
+}
+
+#chat-messages::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 3px;
+}
+
+#chat-messages::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 3px;
+}
+
+#chat-messages::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+/* Icon colors */
+.text-primary i { color: #0d6efd !important; }
+.text-success i { color: #198754 !important; }
+.text-info i { color: #0dcaf0 !important; }
+.text-danger i { color: #dc3545 !important; }
+
+/* Feature cards on home page */
+.features .card {
+  height: 100%;
+  text-align: center;
+}
+
+.features .card .fs-1 {
+  margin-bottom: 15px;
+}
+
+/* Footer */
+footer {
+  margin-top: auto;
+  border-top: 1px solid #e0e0e0;
+}

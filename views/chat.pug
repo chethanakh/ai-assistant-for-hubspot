@@ -1,0 +1,143 @@
+extends layout
+
+block content
+  .row
+    .col-md-8
+      .card
+        .card-header
+          h4
+            i.bi.bi-chat-dots.me-2
+            | AI Chat Assistant
+        .card-body
+          #chat-messages.mb-3(style='height: 400px; overflow-y: auto; border: 1px solid #e0e0e0; padding: 15px; border-radius: 5px;')
+            .text-muted.text-center.mt-5 Start a conversation with your AI assistant!
+          
+          .input-group
+            input#message-input.form-control(type='text', placeholder='Ask me about your HubSpot data...', maxlength='500')
+            button#send-button.btn.btn-primary(type='button')
+              i.bi.bi-send.me-1
+              | Send
+    
+    .col-md-4
+      .card
+        .card-header
+          h5
+            i.bi.bi-info-circle.me-2
+            | Quick Actions
+        .card-body
+          .d-grid.gap-2
+            button.btn.btn-outline-info.btn-sm(onclick='sendQuickMessage("What can you help me with?")')
+              i.bi.bi-question-circle.me-1
+              | Help
+            
+            hr
+            
+            button.btn.btn-outline-secondary.btn-sm(onclick='clearChat()')
+              i.bi.bi-trash.me-1
+              | Clear Chat
+
+  script.
+    const chatMessages = document.getElementById('chat-messages');
+    const messageInput = document.getElementById('message-input');
+    const sendButton = document.getElementById('send-button');
+    
+    // Handle send button click
+    sendButton.addEventListener('click', sendMessage);
+    
+    // Handle enter key press
+    messageInput.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        sendMessage();
+      }
+    });
+    
+    async function sendMessage() {
+      const message = messageInput.value.trim();
+      if (!message) return;
+      
+      // Add user message to chat
+      addMessageToChat('user', message);
+      messageInput.value = '';
+      sendButton.disabled = true;
+      
+      // Add loading indicator
+      const loadingId = addMessageToChat('assistant', 'Thinking...', true);
+      
+      try {
+        const response = await fetch('/chat/message', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ message })
+        });
+        
+        const data = await response.json();
+        
+        // Remove loading message
+        document.getElementById(loadingId).remove();
+        
+        if (response.ok) {
+          addMessageToChat('assistant', data.response);
+        } else {
+          addMessageToChat('assistant', `Error: ${data.error}`, false, 'danger');
+        }
+      } catch (error) {
+        // Remove loading message
+        document.getElementById(loadingId).remove();
+        addMessageToChat('assistant', 'Failed to send message. Please try again.', false, 'danger');
+      }
+      
+      sendButton.disabled = false;
+      messageInput.focus();
+    }
+    
+    function addMessageToChat(sender, message, isLoading = false, type = '') {
+      const messageId = 'msg-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+      const messageDiv = document.createElement('div');
+      messageDiv.id = messageId;
+      messageDiv.className = `mb-3 ${sender === 'user' ? 'text-end' : ''}`;
+      
+      const badgeClass = sender === 'user' ? 'bg-primary' : (type ? `bg-${type}` : 'bg-secondary');
+      const icon = sender === 'user' ? 'person-fill' : 'robot';
+      
+      messageDiv.innerHTML = `
+        <div class="d-inline-block max-width-75">
+          <span class="badge ${badgeClass} mb-1">
+            <i class="bi bi-${icon} me-1"></i>
+            ${sender === 'user' ? 'You' : 'AI Assistant'}
+          </span>
+          <div class="card ${sender === 'user' ? 'bg-primary text-white' : (type ? `border-${type}` : '')}">
+            <div class="card-body py-2 px-3">
+              ${isLoading ? '<i class="bi bi-three-dots"></i> ' : ''}${message.replace(/\n/g, '<br>')}
+            </div>
+          </div>
+        </div>
+      `;
+      
+      chatMessages.appendChild(messageDiv);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      
+      return messageId;
+    }
+    
+    function sendQuickMessage(message) {
+      messageInput.value = message;
+      sendMessage();
+    }
+    
+    function clearChat() {
+      if (confirm('Are you sure you want to clear the chat?')) {
+        chatMessages.innerHTML = '<div class="text-muted text-center mt-5">Chat cleared. Start a new conversation!</div>';
+      }
+    }
+    
+    // Focus on input when page loads
+    document.addEventListener('DOMContentLoaded', function() {
+      messageInput.focus();
+    });
+    
+    // Custom CSS for max width
+    const style = document.createElement('style');
+    style.textContent = '.max-width-75 { max-width: 75%; }';
+    document.head.appendChild(style);

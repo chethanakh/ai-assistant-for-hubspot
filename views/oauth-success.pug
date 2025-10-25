@@ -1,0 +1,19 @@
+extends layout
+
+block content
+  .row.justify-content-center
+    .col-md-6.text-center
+      .card.border-success
+        .card-body
+          i.bi.bi-check-circle-fill.text-success.fs-1
+          h3.mt-3.text-success Connection Successful!
+          p.mt-3= message
+          p.text-muted Your HubSpot account is now connected to the AI assistant.
+          
+          .mt-4
+            a.btn.btn-success.me-2(href='/chat')
+              i.bi.bi-chat-dots.me-1
+              | Start Chatting
+            a.btn.btn-outline-primary(href='/')
+              i.bi.bi-house.me-1
+              | Go Home

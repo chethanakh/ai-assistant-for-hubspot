@@ -1,0 +1,61 @@
+extends layout
+
+block content
+  .row.justify-content-center
+    .col-md-8.text-center
+      h1.mb-4 Welcome to HubSpot AI Assistant
+      
+      if isAuthenticated
+        .alert.alert-success
+          i.bi.bi-check-circle-fill.me-2
+          | You are connected to HubSpot!
+        
+        .row.mt-4
+          .col-md-6.mb-3
+            .card.h-100
+              .card-body.text-center
+                h5.card-title
+                  i.bi.bi-chat-dots.me-2
+                  | AI Chat Assistant
+                p.card-text Start chatting with your AI assistant to get insights about your HubSpot data.
+                a.btn.btn-primary(href='/chat') Start Chatting
+          
+          .col-md-6.mb-3
+            .card.h-100
+              .card-body.text-center
+                h5.card-title
+                  i.bi.bi-gear.me-2
+                  | OAuth Status
+                p.card-text Manage your HubSpot connection and view connection details.
+                button.btn.btn-outline-info(onclick='checkStatus()') Check Status
+      
+      else
+        .alert.alert-warning
+          i.bi.bi-exclamation-triangle.me-2
+          | You need to connect to HubSpot first.
+        
+        .card.mt-4
+          .card-body.text-center
+            h5.card-title Connect to HubSpot
+            p.card-text Connect your HubSpot account to start using the AI assistant.
+            a.btn.btn-success.btn-lg(href='/oauth/connect')
+              i.bi.bi-link.me-2
+              | Connect to HubSpot
+      
+      .mt-5
+
+  script.
+    async function checkStatus() {
+      try {
+        const response = await fetch('/oauth/status');
+        const status = await response.json();
+        
+        let message = status.connected ? 
+          `✅ Connected! Token expires: ${new Date(status.expiresAt).toLocaleString()}` :
+          '❌ Not connected or token expired';
+        
+        alert(message);
+      } catch (error) {
+        alert('Error checking status');
+      }
+    }
